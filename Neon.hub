@@ -1,0 +1,664 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+repeat
+	task.wait()
+until player
+
+local function getGuiParent()
+	local ok, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and coreGui then
+		local testOk = pcall(function()
+			local f = Instance.new("Folder")
+			f.Parent = coreGui
+			f:Destroy()
+		end)
+		if testOk then
+			return coreGui
+		end
+	end
+	return player:WaitForChild("PlayerGui")
+end
+
+local guiParent = getGuiParent()
+
+-- ==========================================
+-- CONFIGURATION
+-- ==========================================
+local Config = {
+	HubName = "NEON VORTEX",
+	ToggleKey = Enum.KeyCode.RightShift,
+	DefaultTheme = "Neon Pink",
+	SpeedValue = 28,
+	JumpValue = 72,
+	RoleAttributes = { "Role", "TeamRole", "Class", "PlayerRole", "AssignedRole" },
+	MurdererTools = { "Knife", "MurderKnife", "Default Knife", "Blade" },
+	SheriffTools = { "Gun", "Revolver", "SheriffGun", "Pistol", "Blaster" },
+	GunDropNames = { "GunDrop", "DroppedGun", "Gun", "Revolver", "DropGun" },
+	DropSearchRoot = Workspace,
+}
+
+local Themes = {
+	["Neon Pink"] = {
+		Primary = Color3.fromRGB(255, 20, 147),
+		Dark = Color3.fromRGB(34, 8, 25),
+		Panel = Color3.fromRGB(22, 5, 17),
+		Text = Color3.fromRGB(255, 235, 248),
+	},
+	["Neon Green"] = {
+		Primary = Color3.fromRGB(57, 255, 20),
+		Dark = Color3.fromRGB(9, 32, 11),
+		Panel = Color3.fromRGB(6, 22, 8),
+		Text = Color3.fromRGB(232, 255, 234),
+	},
+	["Neon Blue"] = {
+		Primary = Color3.fromRGB(0, 210, 255),
+		Dark = Color3.fromRGB(8, 22, 36),
+		Panel = Color3.fromRGB(5, 15, 26),
+		Text = Color3.fromRGB(228, 249, 255),
+	},
+	["Neon Purple"] = {
+		Primary = Color3.fromRGB(188, 19, 254),
+		Dark = Color3.fromRGB(24, 9, 36),
+		Panel = Color3.fromRGB(16, 6, 26),
+		Text = Color3.fromRGB(246, 232, 255),
+	},
+}
+
+local ThemeOrder = { "Neon Pink", "Neon Green", "Neon Blue", "Neon Purple" }
+local currentThemeName = Config.DefaultTheme
+
+local State = {
+	RoleESP = false,
+	SheriffAimbot = false,
+	NoClip = false,
+	InfJump = false,
+	SpeedBoost = false,
+	HighJump = false,
+}
+
+local espHighlights = {}
+local espBillboards = {}
+local originalCanCollide = {}
+local themedStrokes = {}
+local themedAccents = {}
+local themedPanels = {}
+local themedBgs = {}
+local themedTexts = {}
+local toggleRefreshers = {}
+
+local oldGui = guiParent:FindFirstChild("NeonVortexGui")
+if oldGui then
+	oldGui:Destroy()
+end
+
+-- ==========================================
+-- UI CONSTRUCTION
+-- ==========================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "NeonVortexGui"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999999
+screenGui.Enabled = true
+screenGui.Parent = guiParent
+
+local reopenBtn = Instance.new("TextButton")
+reopenBtn.Name = "ReopenButton"
+reopenBtn.Size = UDim2.fromOffset(146, 36)
+reopenBtn.Position = UDim2.fromOffset(20, 260)
+reopenBtn.BackgroundColor3 = Themes[currentThemeName].Dark
+reopenBtn.TextColor3 = Themes[currentThemeName].Text
+reopenBtn.Font = Enum.Font.GothamBold
+reopenBtn.TextSize = 12
+reopenBtn.Text = "OPEN " .. Config.HubName
+reopenBtn.Visible = false
+reopenBtn.Parent = screenGui
+table.insert(themedBgs, reopenBtn)
+table.insert(themedTexts, reopenBtn)
+
+local reopenCorner = Instance.new("UICorner")
+reopenCorner.CornerRadius = UDim.new(0, 8)
+reopenCorner.Parent = reopenBtn
+
+local reopenStroke = Instance.new("UIStroke")
+reopenStroke.Thickness = 2
+reopenStroke.Color = Themes[currentThemeName].Primary
+reopenStroke.Parent = reopenBtn
+table.insert(themedStrokes, reopenStroke)
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.fromOffset(300, 460)
+mainFrame.Position = UDim2.fromOffset(36, 90)
+mainFrame.BackgroundColor3 = Themes[currentThemeName].Dark
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Visible = true
+mainFrame.Parent = screenGui
+table.insert(themedBgs, mainFrame)
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Thickness = 2.5
+mainStroke.Color = Themes[currentThemeName].Primary
+mainStroke.Parent = mainFrame
+table.insert(themedStrokes, mainStroke)
+
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.Size = UDim2.new(1, 0, 0, 40)
+topBar.BackgroundColor3 = Themes[currentThemeName].Panel
+topBar.BorderSizePixel = 0
+topBar.Parent = mainFrame
+table.insert(themedPanels, topBar)
+
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 12)
+topCorner.Parent = topBar
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -80, 1, 0)
+titleLabel.Position = UDim2.fromOffset(12, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = Config.HubName
+titleLabel.TextColor3 = Themes[currentThemeName].Primary
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextSize = 15
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = topBar
+table.insert(themedAccents, titleLabel)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseButton"
+closeBtn.Size = UDim2.fromOffset(28, 28)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -14)
+closeBtn.BackgroundColor3 = Themes[currentThemeName].Primary
+closeBtn.TextColor3 = Color3.fromRGB(15, 15, 15)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.Text = "X"
+closeBtn.Parent = topBar
+table.insert(themedAccents, closeBtn)
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+local bodyScroll = Instance.new("ScrollingFrame")
+bodyScroll.Size = UDim2.new(1, -16, 1, -50)
+bodyScroll.Position = UDim2.fromOffset(8, 45)
+bodyScroll.BackgroundTransparency = 1
+bodyScroll.BorderSizePixel = 0
+bodyScroll.ScrollBarThickness = 4
+bodyScroll.CanvasSize = UDim2.fromOffset(0, 540)
+bodyScroll.Parent = mainFrame
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 7)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = bodyScroll
+
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	bodyScroll.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 14)
+end)
+
+local aimbotTriggerBtn = Instance.new("TextButton")
+aimbotTriggerBtn.Name = "AimbotTriggerButton"
+aimbotTriggerBtn.Size = UDim2.fromOffset(136, 44)
+aimbotTriggerBtn.Position = UDim2.fromOffset(350, 360)
+aimbotTriggerBtn.BackgroundColor3 = Themes[currentThemeName].Dark
+aimbotTriggerBtn.TextColor3 = Themes[currentThemeName].Primary
+aimbotTriggerBtn.Font = Enum.Font.GothamBlack
+aimbotTriggerBtn.TextSize = 15
+aimbotTriggerBtn.Text = "AIMBOT"
+aimbotTriggerBtn.Visible = false
+aimbotTriggerBtn.Active = true
+aimbotTriggerBtn.Parent = screenGui
+table.insert(themedBgs, aimbotTriggerBtn)
+table.insert(themedAccents, aimbotTriggerBtn)
+
+local aimbotCorner = Instance.new("UICorner")
+aimbotCorner.CornerRadius = UDim.new(0, 10)
+aimbotCorner.Parent = aimbotTriggerBtn
+
+local aimbotStroke = Instance.new("UIStroke")
+aimbotStroke.Thickness = 2.5
+aimbotStroke.Color = Themes[currentThemeName].Primary
+aimbotStroke.Parent = aimbotTriggerBtn
+table.insert(themedStrokes, aimbotStroke)
+
+-- ==========================================
+-- CONTROL BUILDERS
+-- ==========================================
+local function createToggle(nameText, orderIndex, stateKey, onChanged)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 40)
+	row.BackgroundColor3 = Themes[currentThemeName].Panel
+	row.BorderSizePixel = 0
+	row.LayoutOrder = orderIndex
+	row.Parent = bodyScroll
+	table.insert(themedPanels, row)
+
+	local rowCorner = Instance.new("UICorner")
+	rowCorner.CornerRadius = UDim.new(0, 8)
+	rowCorner.Parent = row
+
+	local rowStroke = Instance.new("UIStroke")
+	rowStroke.Thickness = 1.2
+	rowStroke.Color = Themes[currentThemeName].Primary
+	rowStroke.Transparency = 0.45
+	rowStroke.Parent = row
+	table.insert(themedStrokes, rowStroke)
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(0.64, -10, 1, 0)
+	label.Position = UDim2.fromOffset(10, 0)
+	label.BackgroundTransparency = 1
+	label.Text = nameText
+	label.TextColor3 = Themes[currentThemeName].Text
+	label.Font = Enum.Font.GothamSemibold
+	label.TextSize = 13
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Parent = row
+	table.insert(themedTexts, label)
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(72, 26)
+	btn.Position = UDim2.new(1, -82, 0.5, -13)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.Parent = row
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 6)
+	btnCorner.Parent = btn
+
+	local function refreshVisual()
+		local active = State[stateKey]
+		btn.Text = active and "ON" or "OFF"
+		btn.BackgroundColor3 = active and Themes[currentThemeName].Primary or Color3.fromRGB(48, 48, 56)
+		btn.TextColor3 = active and Color3.fromRGB(12, 12, 12) or Color3.fromRGB(205, 205, 215)
+	end
+
+	btn.MouseButton1Click:Connect(function()
+		State[stateKey] = not State[stateKey]
+		refreshVisual()
+		if onChanged then
+			onChanged(State[stateKey])
+		end
+	end)
+
+	refreshVisual()
+	return refreshVisual
+end
+
+local function createActionButton(nameText, buttonLabel, orderIndex, onClick)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 40)
+	row.BackgroundColor3 = Themes[currentThemeName].Panel
+	row.BorderSizePixel = 0
+	row.LayoutOrder = orderIndex
+	row.Parent = bodyScroll
+	table.insert(themedPanels, row)
+
+	local rowCorner = Instance.new("UICorner")
+	rowCorner.CornerRadius = UDim.new(0, 8)
+	rowCorner.Parent = row
+
+	local rowStroke = Instance.new("UIStroke")
+	rowStroke.Thickness = 1.2
+	rowStroke.Color = Themes[currentThemeName].Primary
+	rowStroke.Transparency = 0.45
+	rowStroke.Parent = row
+	table.insert(themedStrokes, rowStroke)
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(0.58, -10, 1, 0)
+	label.Position = UDim2.fromOffset(10, 0)
+	label.BackgroundTransparency = 1
+	label.Text = nameText
+	label.TextColor3 = Themes[currentThemeName].Text
+	label.Font = Enum.Font.GothamSemibold
+	label.TextSize = 13
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Parent = row
+	table.insert(themedTexts, label)
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(92, 26)
+	btn.Position = UDim2.new(1, -102, 0.5, -13)
+	btn.BackgroundColor3 = Themes[currentThemeName].Primary
+	btn.TextColor3 = Color3.fromRGB(12, 12, 12)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.Text = buttonLabel
+	btn.Parent = row
+	table.insert(themedAccents, btn)
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 6)
+	btnCorner.Parent = btn
+
+	btn.MouseButton1Click:Connect(function()
+		if onClick then
+			onClick(btn)
+		end
+	end)
+end
+
+-- ==========================================
+-- DRAG & MENU OPEN/CLOSE
+-- ==========================================
+local function makeDraggable(dragHandle, targetFrame)
+	local dragging = false
+	local dragInput, dragStart, startPos
+
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = targetFrame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local camera = Workspace.CurrentCamera
+			local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+			local delta = input.Position - dragStart
+			targetFrame.Position = UDim2.fromOffset(
+				math.clamp(startPos.X.Offset + delta.X, 0, math.max(0, viewport.X - targetFrame.AbsoluteSize.X)),
+				math.clamp(startPos.Y.Offset + delta.Y, 0, math.max(0, viewport.Y - targetFrame.AbsoluteSize.Y))
+			)
+		end
+	end)
+end
+
+makeDraggable(topBar, mainFrame)
+makeDraggable(aimbotTriggerBtn, aimbotTriggerBtn)
+
+local function setMenuOpen(isOpen)
+	screenGui.Enabled = true
+	mainFrame.Visible = isOpen
+	reopenBtn.Visible = not isOpen
+end
+
+closeBtn.MouseButton1Click:Connect(function()
+	setMenuOpen(false)
+end)
+
+reopenBtn.MouseButton1Click:Connect(function()
+	setMenuOpen(true)
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == Config.ToggleKey then
+		setMenuOpen(not mainFrame.Visible)
+	end
+end)
+
+-- ==========================================
+-- ROLE DETECTION & COLOR ESP (INCLUDES SELF)
+-- ==========================================
+local function hasToolNamed(container, nameList)
+	if not container then return false end
+	for _, item in ipairs(container:GetChildren()) do
+		if item:IsA("Tool") then
+			local lowerItem = string.lower(item.Name)
+			for _, targetName in ipairs(nameList) do
+				if string.find(lowerItem, string.lower(targetName), 1, true) then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function normalizeRole(rawRole)
+	if typeof(rawRole) ~= "string" then return nil end
+	local lower = string.lower(rawRole)
+	if lower == "" then return nil end
+	if string.find(lower, "murder") or string.find(lower, "kill") or string.find(lower, "traitor") then
+		return "Murderer"
+	elseif string.find(lower, "sheriff") or string.find(lower, "hero") or string.find(lower, "detective") or string.find(lower, "gun") then
+		return "Sheriff"
+	elseif string.find(lower, "innocent") or string.find(lower, "civil") or string.find(lower, "survivor") then
+		return "Innocent"
+	end
+	return nil
+end
+
+local function getPlayerRole(targetPlayer)
+	for _, attrName in ipairs(Config.RoleAttributes) do
+		local ok, pAttr = pcall(function()
+			return normalizeRole(targetPlayer:GetAttribute(attrName))
+		end)
+		if ok and pAttr then return pAttr end
+
+		if targetPlayer.Character then
+			local okC, cAttr = pcall(function()
+				return normalizeRole(targetPlayer.Character:GetAttribute(attrName))
+			end)
+			if okC and cAttr then return cAttr end
+		end
+	end
+
+	local containers = { targetPlayer, targetPlayer.Character }
+	for _, container in ipairs(containers) do
+		if container then
+			for _, desc in ipairs(container:GetDescendants()) do
+				if desc:IsA("StringValue") and string.find(string.lower(desc.Name), "role") then
+					local normalized = normalizeRole(desc.Value)
+					if normalized then return normalized end
+				end
+			end
+		end
+	end
+
+	local backpack = targetPlayer:FindFirstChildOfClass("Backpack")
+	if hasToolNamed(targetPlayer.Character, Config.MurdererTools) or hasToolNamed(backpack, Config.MurdererTools) then
+		return "Murderer"
+	end
+	if hasToolNamed(targetPlayer.Character, Config.SheriffTools) or hasToolNamed(backpack, Config.SheriffTools) then
+		return "Sheriff"
+	end
+
+	if targetPlayer.Team then
+		local teamRole = normalizeRole(targetPlayer.Team.Name)
+		if teamRole then return teamRole end
+	end
+
+	return "Innocent"
+end
+
+local function getRoleColor(roleName)
+	if roleName == "Murderer" then
+		return Color3.fromRGB(255, 40, 80)
+	elseif roleName == "Sheriff" then
+		return Color3.fromRGB(45, 145, 255)
+	else
+		return Color3.fromRGB(50, 255, 130)
+	end
+end
+
+local function clearESPForPlayer(targetPlayer)
+	if espHighlights[targetPlayer] then
+		pcall(function() espHighlights[targetPlayer]:Destroy() end)
+		espHighlights[targetPlayer] = nil
+	end
+	if espBillboards[targetPlayer] then
+		pcall(function() espBillboards[targetPlayer]:Destroy() end)
+		espBillboards[targetPlayer] = nil
+	end
+end
+
+local function updateESP()
+	for _, targetPlayer in ipairs(Players:GetPlayers()) do
+		local char = targetPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+
+		if (not State.RoleESP) or (not char) or (not root) then
+			clearESPForPlayer(targetPlayer)
+		else
+			local roleText = getPlayerRole(targetPlayer)
+			local roleColor = getRoleColor(roleText)
+			local displayLabel = (targetPlayer == player)
+				and (targetPlayer.Name .. " (YOU) [" .. roleText .. "]")
+				or (targetPlayer.Name .. " [" .. roleText .. "]")
+
+			local highlight = espHighlights[targetPlayer]
+			if (not highlight) or (highlight.Parent ~= char) then
+				if highlight then pcall(function() highlight:Destroy() end) end
+				local okH, createdH = pcall(function()
+					local h = Instance.new("Highlight")
+					h.Name = "NeonVortex_RoleHighlight"
+					h.FillTransparency = 0.58
+					h.OutlineTransparency = 0
+					h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+					h.Adornee = char
+					h.Parent = char
+					return h
+				end)
+				if okH then
+					highlight = createdH
+					espHighlights[targetPlayer] = highlight
+				end
+			end
+			if highlight then
+				highlight.FillColor = roleColor
+				highlight.OutlineColor = roleColor
+			end
+
+			local billboard = espBillboards[targetPlayer]
+			if (not billboard) or (billboard.Parent ~= root) then
+				if billboard then pcall(function() billboard:Destroy() end) end
+				local okB, createdB = pcall(function()
+					local b = Instance.new("BillboardGui")
+					b.Name = "NeonVortex_RoleTag"
+					b.Size = UDim2.fromOffset(165, 32)
+					b.StudsOffset = Vector3.new(0, 3.3, 0)
+					b.AlwaysOnTop = true
+					b.Adornee = root
+					b.Parent = root
+
+					local textLbl = Instance.new("TextLabel")
+					textLbl.Name = "TagLabel"
+					textLbl.Size = UDim2.fromScale(1, 1)
+					textLbl.BackgroundTransparency = 0.3
+					textLbl.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
+					textLbl.Font = Enum.Font.GothamBold
+					textLbl.TextSize = 12
+					textLbl.Parent = b
+
+					local corner = Instance.new("UICorner")
+					corner.CornerRadius = UDim.new(0, 6)
+					corner.Parent = textLbl
+					return b
+				end)
+				if okB then
+					billboard = createdB
+					espBillboards[targetPlayer] = billboard
+				end
+			end
+
+			if billboard then
+				local tagLabel = billboard:FindFirstChild("TagLabel")
+				if tagLabel then
+					tagLabel.Text = displayLabel
+					tagLabel.TextColor3 = roleColor
+				end
+			end
+		end
+	end
+end
+
+-- ==========================================
+-- ONE-CLICK GET GUN (STAYS ON GUN)
+-- ==========================================
+local function findDroppedGunParts()
+	local targets = {}
+	local searchRoot = Config.DropSearchRoot or Workspace
+
+	for _, name in ipairs(Config.GunDropNames) do
+		local found = searchRoot:FindFirstChild(name, true)
+		if found then
+			if found:IsA("BasePart") then
+				table.insert(targets, found)
+			elseif found:IsA("Model") then
+				local part = found.PrimaryPart or found:FindFirstChildWhichIsA("BasePart", true)
+				if part then
+					table.insert(targets, part)
+				end
+			elseif found:IsA("Tool") then
+				local handle = found:FindFirstChild("Handle")
+				if handle and handle:IsA("BasePart") then
+					table.insert(targets, handle)
+				end
+			end
+		end
+	end
+
+	return targets
+end
+
+local function getGunOnce(btn)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	local gunParts = findDroppedGunParts()
+	if #gunParts == 0 then
+		local prevText = btn.Text
+		btn.Text = "NO DROP"
+		task.delay(0.8, function()
+			if btn and btn.Parent then
+				btn.Text = prevText
+			end
+		end)
+		return
+	end
+
+	root.CFrame = gunParts[1].CFrame + Vector3.new(0, 1.5, 0)
+end
+
+-- ==========================================
+-- SHERIFF AIMBOT (LINE OF SIGHT + FIRE)
+-- ==========================================
+local function findGunTool()
+	local char = player.Character
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") then
+				for _, gunName in ipairs(Config.SheriffTools) do
+					if string.find(string.lower(item.Name), string.lower(gunName), 1, true) then
+						return item
+					end
+				end
+			end
+		end
+	end
+
+	local backpack = player
